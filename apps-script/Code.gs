@@ -11,6 +11,7 @@
  * accès : tout le monde).
  */
 
+var VERSION = 2;
 var TZ = 'Europe/Paris';
 var MAX_FILE_BYTES = 15 * 1024 * 1024;
 var MAX_TEXT = 40000;
@@ -78,7 +79,7 @@ function nouvelleCleAdmin() {
 /* ------------------------------------------------------------------ */
 
 function doGet() {
-  return json_({ ok: true, app: 'liane', version: 1 });
+  return json_({ ok: true, app: 'liane', version: VERSION });
 }
 
 function doPost(e) {
@@ -104,7 +105,7 @@ function route_(req) {
   } else if (a.indexOf('admin.') === 0) {
     verifierAdmin_(req.adminKey);
     switch (a) {
-      case 'admin.verifier': return { ok: true };
+      case 'admin.verifier': return { ok: true, version: VERSION };
       case 'admin.dossiers': return adminDossiers_();
       case 'admin.dossier.creer': return adminDossierCreer_(req);
       case 'admin.dossier.maj': return adminDossierMaj_(req);
@@ -116,6 +117,8 @@ function route_(req) {
       case 'admin.regles': return adminRegles_(req);
       case 'admin.regle.enregistrer': return adminRegleEnregistrer_(req);
       case 'admin.regle.supprimer': return adminRegleSupprimer_(req);
+      case 'admin.regles.importer': return adminReglesImporter_(req);
+      case 'admin.dossier.supprimer': return adminDossierSupprimer_(req);
       case 'admin.exports': return adminExports_(req);
       case 'admin.export.marquer': return adminExportMarquer_(req);
     }
@@ -284,6 +287,50 @@ function adminRegleEnregistrer_(req) {
   });
 }
 
+/** Import en lot (ex. règles tirées d'un grand livre). Met à jour les mots-clés existants. */
+function adminReglesImporter_(req) {
+  var dossierId = String(req.dossierId || '');
+  if (!trouver_('Dossiers', dossierId)) throw new Error('Dossier introuvable');
+  var lignes = (req.regles || []).slice(0, 2000);
+  var champs = ['motif', 'fournisseur', 'compteCharge', 'compteTva', 'compteTiers', 'taux', 'libelle'];
+  var res = { ajoutees: 0, misesAJour: 0, ignorees: 0 };
+  avecVerrou_(function () {
+    var existantes = lire_('Regles').filter(function (r) { return r.dossierId === dossierId; });
+    var parMotif = {};
+    existantes.forEach(function (r) { parMotif[r.motif.toLowerCase()] = r; });
+    var now = new Date().toISOString();
+    lignes.forEach(function (l) {
+      var r = choisir_(l, champs);
+      r.motif = String(r.motif || r.fournisseur || '').trim();
+      if (!r.motif || !r.compteCharge) { res.ignorees++; return; }
+      r.dossierId = dossierId; r.majLe = now;
+      var ex = parMotif[r.motif.toLowerCase()];
+      if (ex) { r.motif = ex.motif; maj_('Regles', ex.id, r); res.misesAJour++; }
+      else { r.id = Utilities.getUuid(); r.utilisations = '0'; inserer_('Regles', r); parMotif[r.motif.toLowerCase()] = r; res.ajoutees++; }
+    });
+  });
+  return res;
+}
+
+/** Supprime un dossier, ses pièces, règles et exports. Le dossier Drive part à la corbeille (récupérable 30 jours). */
+function adminDossierSupprimer_(req) {
+  var d = trouver_('Dossiers', req.id);
+  if (!d) throw new Error('Dossier introuvable');
+  if (String(req.confirmation || '').trim().toLowerCase() !== d.nom.trim().toLowerCase()) {
+    throw new Error('Confirmation incorrecte : recopiez exactement le nom du dossier');
+  }
+  avecVerrou_(function () {
+    ['Pieces', 'Regles', 'Exports'].forEach(function (t) {
+      supprimerSi_(t, function (o) { return o.dossierId === d.id; });
+    });
+    supprimer_('Dossiers', d.id);
+  });
+  if (d.dossierDriveId) {
+    try { DriveApp.getFolderById(d.dossierDriveId).setTrashed(true); } catch (e) { /* déjà supprimé */ }
+  }
+  return { ok: true };
+}
+
 function adminRegleSupprimer_(req) {
   avecVerrou_(function () { supprimer_('Regles', req.id); });
   return { ok: true };
@@ -445,6 +492,19 @@ function maj_(name, id, patch) {
 function supprimer_(name, id) {
   var r = ligne_(name, id);
   if (r > 0) table_(name).deleteRow(r);
+}
+
+function supprimerSi_(name, test) {
+  var sh = table_(name);
+  var cols = TABLES[name];
+  var n = sh.getLastRow() - 1;
+  if (n <= 0) return;
+  var rows = sh.getRange(2, 1, n, cols.length).getValues();
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var o = {};
+    cols.forEach(function (c, j) { o[c] = String(rows[i][j]); });
+    if (test(o)) sh.deleteRow(i + 2);
+  }
 }
 
 function trouver_(name, id) {

@@ -39,4 +39,18 @@ g.call({ action: 'admin.dossier.maj', adminKey: admin, id: c1.id, dossier: { act
 assert.strictEqual(g.call({ action: 'client.moi', key: nl.cle }).ok, false, 'disabled');
 const ds = g.call({ action: 'admin.dossiers', adminKey: admin }).data;
 assert.strictEqual(ds[0].nb.exportee, 1); assert.strictEqual(ds[0].cleHash, undefined);
+const imp = g.call({ action: 'admin.regles.importer', adminKey: admin, dossierId: c2.id, regles: [
+  { motif: 'Makro', fournisseur: 'Makro', compteCharge: '607000', compteTva: '445660', compteTiers: '401MAKRO', taux: '7' },
+  { motif: 'EDF', compteCharge: '606100' }, { motif: 'sans compte' }, { motif: 'makro', compteCharge: '607100' }] }).data;
+assert.deepStrictEqual(imp, { ajoutees: 2, misesAJour: 1, ignorees: 1 });
+assert.strictEqual(g.call({ action: 'admin.regles', adminKey: admin, dossierId: c2.id }).data.find(r => r.motif === 'Makro').compteCharge, '607100');
+g.call({ action: 'client.envoyer', key: c2.cle, nomFichier: 'a.pdf', typeMime: 'application/pdf', contenu: 'aGk=' });
+assert.strictEqual(g.call({ action: 'admin.dossier.supprimer', adminKey: admin, id: c2.id, confirmation: 'oba' }).ok, false);
+assert(g.call({ action: 'admin.dossier.supprimer', adminKey: admin, id: c2.id, confirmation: 'oba perso' }).ok);
+assert.strictEqual(g.call({ action: 'admin.dossiers', adminKey: admin }).data.length, 1);
+assert.strictEqual(g.call({ action: 'admin.regles', adminKey: admin, dossierId: c2.id }).data.length, 0);
+assert.strictEqual(g.call({ action: 'admin.pieces', adminKey: admin, dossierId: c2.id }).data.length, 0);
+assert.strictEqual(g.call({ action: 'admin.pieces', adminKey: admin }).data.length, 1, 'other dossier pieces kept');
+assert.strictEqual(g.call({ action: 'client.moi', key: c2.cle }).ok, false);
+assert(Object.values(g.folders).some(f => f.name === 'OBA perso' && f.trashed));
 console.log('backend OK');

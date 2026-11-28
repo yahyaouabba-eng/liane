@@ -29,6 +29,9 @@
     var txt = await res.text();
     var out;
     try { out = JSON.parse(txt); } catch (e) { throw new Error('Réponse inattendue du serveur'); }
+    if (!out.ok && out.error === 'Action inconnue') {
+      throw new Error('Le serveur Google doit être mis à jour : recollez Code.gs puis Déployer › Gérer les déploiements › Nouvelle version (voir INSTALLATION.md).');
+    }
     if (!out.ok) throw new Error(out.error || 'Erreur');
     return out.data;
   }

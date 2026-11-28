@@ -23,6 +23,7 @@ function createGas() {
         let i = 0;
         return { hasNext: () => i < list.length, next: () => folderObj(list[i++]) };
       },
+      setTrashed: (v) => { folders[id].trashed = v; },
       createFile: (blob) => { const f = nid('fi'); files[f] = { ...blob._d, parent: id }; return fileObj(f); },
     };
   }

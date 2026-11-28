@@ -94,6 +94,21 @@ const FACTURE = (fourn, num, ht, tva, ttc, taux) => `<html><body style="font-fam
   await C.screenshot({ path: OUT + '/c4-statuts.png', fullPage: true });
   await A.goto(base + 'cabinet.html#/tableau'); await A.waitForSelector('text=Boulangerie Ami');
   await A.screenshot({ path: OUT + '/a5-tableau.png' });
+  // 7. Import de règles + suppression d'un dossier
+  const dId = g.call({ action: 'admin.dossiers', adminKey }).data[0].id;
+  const csvRegles = path.join(OUT, 'regles.csv');
+  fs.writeFileSync(csvRegles, '\ufeffMot-clé;Fournisseur;Compte charge;Compte TVA;Compte fournisseur;Taux TVA\nMAKRO;Makro;607000;445660;401MAKRO;7\n7-ELEVEN;7-Eleven;606300;445660;401SEVEN;7%\n');
+  await A.goto(base + 'cabinet.html#/dossier/' + dId); await A.waitForSelector('#import-regles');
+  A.once('dialog', d => d.accept());
+  await A.setInputFiles('#import-fichier', csvRegles);
+  await A.waitForSelector('input[value="401SEVEN"]');
+  const rg = g.call({ action: 'admin.regles', adminKey, dossierId: dId }).data;
+  assert.strictEqual(rg.length, 3, JSON.stringify(rg)); assert.strictEqual(rg.find(r => r.motif === '7-ELEVEN').taux, '7');
+  await A.screenshot({ path: OUT + '/a6-dossier.png', fullPage: true });
+  A.once('dialog', d => d.accept('boulangerie ami'));
+  await A.click('#supprimer-dossier');
+  await A.waitForSelector('text=Aucun dossier pour l');
+  assert.strictEqual(g.call({ action: 'admin.dossiers', adminKey }).data.length, 0);
   console.log('errors:', errors);
   assert.strictEqual(errors.length, 0);
   console.log('E2E OK');

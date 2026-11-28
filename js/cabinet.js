@@ -427,8 +427,11 @@
       '<label class="row small"><input type="checkbox" id="d-actif"' + (d.actif === 'non' ? '' : ' checked') + '> Accès client actif (décochez pour bloquer le lien)</label>' +
       '<div class="row"><button class="btn btn-petrole">Enregistrer</button></div></form>' +
       '<div class="carte stack"><h3>Lien d\'accès du client</h3><p class="muted small">Pour des raisons de sécurité, le lien n\'est pas conservé en clair. Générez-en un nouveau si votre client l\'a perdu ; l\'ancien sera aussitôt désactivé.</p>' +
-      '<div><button class="btn" id="nouveau-lien">Générer un nouveau lien</button></div></div></div>' +
-      '<div class="carte"><div class="row" style="justify-content:space-between"><h3>Règles fournisseurs</h3><button class="btn" id="ajout-regle">Ajouter</button></div>' +
+      '<div><button class="btn" id="nouveau-lien">Générer un nouveau lien</button></div></div>' +
+      '<div class="carte stack"><h3>Supprimer le dossier</h3><p class="muted small">Supprime le dossier, ses pièces, ses règles et son historique d\'export dans Liane. Son lien cesse de fonctionner. Le dossier Google Drive part à la corbeille (récupérable 30 jours).</p>' +
+      '<div><button class="btn btn-danger" id="supprimer-dossier">Supprimer ce dossier…</button></div></div></div>' +
+      '<div class="carte"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3>Règles fournisseurs</h3><span class="row"><button class="btn" id="import-regles">Importer un fichier</button><button class="btn" id="ajout-regle">Ajouter</button></span></div>' +
+      '<input type="file" id="import-fichier" accept=".csv,text/csv,text/plain" class="hidden">' +
       '<p class="muted small">Quand le mot-clé apparaît sur une facture, Liane propose ces comptes. Les règles s\'enrichissent quand vous validez une pièce.</p>' +
       '<div style="overflow:auto"><table class="tab"><thead><tr><th>Mot-clé</th><th>Fournisseur</th><th>Charge</th><th>TVA</th><th>Tiers</th><th>Taux</th><th>Util.</th><th></th></tr></thead><tbody id="regles">' +
       regles.map(ligneRegle).join('') + '</tbody></table></div></div></div>';
@@ -447,6 +450,29 @@
         var old = document.getElementById('bloc-lien'); if (old) old.remove();
         document.getElementById('col').insertAdjacentHTML('afterbegin', blocLien(d, r.cle));
         activerLien(r.cle);
+      } catch (e) { L.toast(e.message, true); }
+    };
+    document.getElementById('supprimer-dossier').onclick = async function () {
+      var saisie = window.prompt('Suppression définitive de « ' + d.nom + ' » (' + d.nb.total + ' pièce(s)).\nPour confirmer, recopiez le nom du dossier :');
+      if (saisie === null) return;
+      if (saisie.trim().toLowerCase() !== d.nom.trim().toLowerCase()) return L.toast('Nom différent : rien n\'a été supprimé.', true);
+      try {
+        await api('admin.dossier.supprimer', { id: id, confirmation: saisie });
+        L.toast('Dossier « ' + d.nom + ' » supprimé');
+        location.hash = '#/dossiers';
+      } catch (e) { L.toast(e.message, true); }
+    };
+    document.getElementById('import-regles').onclick = function () { document.getElementById('import-fichier').click(); };
+    document.getElementById('import-fichier').onchange = async function () {
+      var f = this.files[0]; this.value = '';
+      if (!f) return;
+      try {
+        var regles = lireCsvRegles(await f.text());
+        if (!regles.length) throw new Error('Aucune règle lisible. Colonnes attendues : Mot-clé;Fournisseur;Compte charge;Compte TVA;Compte fournisseur;Taux TVA');
+        if (!confirmer(regles.length + ' règle(s) trouvée(s) dans « ' + f.name + ' ». Les importer dans « ' + d.nom + ' » ?\n(Les mots-clés déjà présents seront mis à jour.)')) return;
+        var r = await api('admin.regles.importer', { dossierId: id, regles: regles });
+        L.toast(r.ajoutees + ' ajoutée(s), ' + r.misesAJour + ' mise(s) à jour' + (r.ignorees ? ', ' + r.ignorees + ' ignorée(s) (sans compte de charge)' : ''));
+        route();
       } catch (e) { L.toast(e.message, true); }
     };
     document.getElementById('ajout-regle').onclick = function () {
@@ -468,6 +494,29 @@
   }
 
   function confirmer(msg) { return window.confirm(msg); }
+
+  /** Lit un CSV de règles (séparateur ; ou , ou tabulation, première ligne = en-têtes). */
+  function lireCsvRegles(txt) {
+    txt = txt.replace(/^\ufeff/, '');
+    var lignes = txt.split(/\r?\n/).filter(function (l) { return l.trim(); });
+    if (lignes.length < 2) return [];
+    var sep = [';', '\t', ','].sort(function (a, b) { return lignes[0].split(b).length - lignes[0].split(a).length; })[0];
+    var decoupe = function (l) { return l.split(sep).map(function (c) { return c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'); }); };
+    var tetes = decoupe(lignes[0]).map(function (h) { return X.norm(h).replace(/[^a-z]/g, ''); });
+    var col = function (motsCles) { for (var i = 0; i < tetes.length; i++) for (var j = 0; j < motsCles.length; j++) if (tetes[i].indexOf(motsCles[j]) >= 0) return i; return -1; };
+    var idx = {
+      motif: col(['motcle', 'motif']),
+      fournisseur: tetes.indexOf('fournisseur') >= 0 ? tetes.indexOf('fournisseur') : col(['nomfournisseur', 'raisonsociale', 'nom']), compteCharge: col(['comptecharge', 'charge']),
+      compteTva: col(['comptetva', 'tvadeduc']), compteTiers: col(['comptefournisseur', 'comptetiers', 'tiers']), taux: col(['taux']), libelle: col(['libelle'])
+    };
+    return lignes.slice(1).map(function (l) {
+      var c = decoupe(l), o = {};
+      Object.keys(idx).forEach(function (k) { if (idx[k] >= 0 && c[idx[k]] !== undefined) o[k] = c[idx[k]]; });
+      if (o.taux) o.taux = o.taux.replace(',', '.').replace('%', '').trim();
+      if (!o.motif) o.motif = o.fournisseur;
+      return o;
+    }).filter(function (o) { return o.motif && o.compteCharge; });
+  }
 
   function ligneRegle(r) {
     var i = function (k, w) { return '<td><input class="input' + (/compte/.test(k) ? ' mono' : '') + '" data-k="' + k + '" value="' + E(r[k]) + '" style="min-width:' + w + 'px"></td>'; };
