@@ -14,6 +14,7 @@ function start(port) {
         res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(out);
       }); return;
     }
+    if (req.url.startsWith('/js/config.js')) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end("window.LIANE_CONFIG = { apiUrl: '' };"); }
     let f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
     if (f.endsWith('/')) f += 'index.html';
     if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end('nf'); }
