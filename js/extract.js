@@ -115,7 +115,9 @@
     var full = norm(lines.join('\n'));
     for (var i = 0; i < (regles || []).length; i++) {
       var motif = norm(regles[i].motif || '').trim();
-      if (motif.length >= 2 && full.indexOf(motif) >= 0) return { nom: regles[i].fournisseur || regles[i].motif, regle: regles[i] };
+      // mot entier uniquement : « metro » ne doit pas reconnaître « métropole »
+      var re = new RegExp('(^|[^a-z0-9])' + motif.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])');
+      if (motif.length >= 2 && re.test(full)) return { nom: regles[i].fournisseur || regles[i].motif, regle: regles[i] };
     }
     var skip = /^(facture|invoice|devis|avoir|date|page|client|adresse|tel|t[ée]l[ée]phone|www\.|http|e-?mail|n[°o]|ticket|duplicata|original)/i;
     for (var j = 0; j < Math.min(lines.length, 12); j++) {
@@ -133,7 +135,8 @@
    * @param {string} text  texte brut (PDF ou OCR)
    * @param {Array} regles règles fournisseurs du dossier ({motif, fournisseur, taux, ...})
    */
-  function analyser(text, regles) {
+  function analyser(text, regles, options) {
+    options = options || {};
     text = String(text || '').replace(/\r/g, '');
     var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
     var sup = findSupplier(lines, regles);
@@ -144,6 +147,13 @@
     var taux = findRate(text);
     if (taux === null && sup.regle && sup.regle.taux) taux = parseFloat(String(sup.regle.taux).replace(',', '.'));
     if (/tva\s*non\s*applicable|293\s*b/i.test(text)) { taux = 0; tva = 0; }
+    // Dossier sans TVA récupérable (franchise en base) ou règle à 0 % : la charge est le TTC.
+    var sansTva = options.sansTva || (sup.regle && sup.regle.taux !== undefined && sup.regle.taux !== '' && Number(String(sup.regle.taux).replace(',', '.')) === 0);
+    if (sansTva) {
+      if (ttc === null) ttc = amountAfter(lines, /\btotal\b/, /(h\.?t\.?\b|hors|tva|t\.v\.a|sous)/);
+      if (ttc === null && ht !== null) ttc = r2(ht + (tva || 0));
+      if (ttc !== null) { ht = ttc; tva = 0; taux = 0; }
+    }
 
     if (ttc === null && ht !== null && tva !== null) ttc = r2(ht + tva);
     if (ttc !== null && ht !== null && (tva === null || Math.abs(ht + tva - ttc) > 0.02)) tva = r2(ttc - ht);

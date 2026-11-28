@@ -36,4 +36,13 @@ Total 800,00 €
 TVA non applicable, art. 293 B du CGI`;
 r = X.analyser(t4, []);
 assert.deepStrictEqual([r.fournisseur, r.ttc, r.tva, r.ht], ['Jean Dupont graphiste', 800, 0, 800], JSON.stringify(r));
+const metro = [{ motif: 'METRO', fournisseur: 'Metro', compteCharge: '60700000', taux: '0' }];
+r = X.analyser('Carrefour\nAvenue de la Métropole\nTotal TTC 12,00', metro);
+assert.strictEqual(r.regle, null, 'word boundary');
+r = X.analyser('METRO Cash & Carry\nTotal HT 100,00\nTVA 5,5 % 5,50\nTotal TTC 105,50', metro);
+assert.deepStrictEqual([r.fournisseur, r.ht, r.tva, r.ttc], ['Metro', 105.5, 0, 105.5], JSON.stringify(r));
+r = X.analyser('Leclerc\nTotal HT 100,00\nTVA 20 % 20,00\nTotal TTC 120,00', [], { sansTva: true });
+assert.deepStrictEqual([r.ht, r.tva, r.ttc], [120, 0, 120]);
+r = X.analyser('H-DISTRIB SAS\nTotal 50,00', [{ motif: 'DISTRIB', fournisseur: 'H-Distrib' }]);
+assert.strictEqual(r.fournisseur, 'H-Distrib');
 console.log('extract OK');

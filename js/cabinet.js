@@ -218,7 +218,7 @@
       regleActive = regle || null;
       var set = function (k, v) { if (forcer || !$(k).value) $(k).value = v || ''; };
       set('compteCharge', (regle && regle.compteCharge) || p.compteCharge || d.compteChargeDefaut || '606000');
-      set('compteTva', (regle && regle.compteTva) || p.compteTva || d.compteTvaDefaut || '445660');
+      set('compteTva', (regle && regle.compteTva) || p.compteTva || (d.compteTvaDefaut || ''));
       set('compteTiers', (regle && regle.compteTiers) || p.compteTiers || d.compteTiersDefaut || '401000');
       if (forcer || !$('libelle').value) $('libelle').value = p.libelle && !forcer ? p.libelle : [((regle && regle.libelle) || $('fournisseur').value), $('numero').value].filter(Boolean).join(' ');
       $('regle-info').textContent = regle ? 'Règle « ' + regle.motif + ' » · ' + (regle.utilisations || 0) + ' utilisation(s)' : 'Aucune règle : comptes par défaut du dossier';
@@ -255,7 +255,7 @@
       $('ocr-etat').innerHTML = '<span class="spinner sombre"></span><span id="ocr-msg">Lecture…</span>';
       try {
         var r = await window.LianeLecture.lire(blob, function (m) { var e = $('ocr-msg'); if (e) e.textContent = m; });
-        var a = X.analyser(r.texte, regles);
+        var a = X.analyser(r.texte, regles, { sansTva: !d.compteTvaDefaut });
         var set = function (k, v, src) {
           $(k).value = v === null || v === undefined ? '' : v;
           var s = $('src-' + k); if (s) { s.textContent = v === null || v === '' ? '' : src; s.className = 'source' + (src === 'règle' ? ' regle' : ''); }
@@ -423,7 +423,7 @@
       '<div class="grille g2" style="align-items:start"><div class="stack" id="col">' +
       '<form class="carte stack" id="param"><h3>Paramètres</h3><div class="grille g2">' +
       c('nom', 'Nom') + c('contact', 'Prénom du contact') + c('journal', 'Journal d\'achats') + c('compteTiersDefaut', 'Compte fournisseur par défaut') +
-      c('compteChargeDefaut', 'Compte de charge par défaut') + c('compteTvaDefaut', 'Compte TVA déductible') + '</div>' +
+      c('compteChargeDefaut', 'Compte de charge par défaut') + c('compteTvaDefaut', 'Compte TVA déductible (vide = pas de TVA récupérable)') + '</div>' +
       '<label class="row small"><input type="checkbox" id="d-actif"' + (d.actif === 'non' ? '' : ' checked') + '> Accès client actif (décochez pour bloquer le lien)</label>' +
       '<div class="row"><button class="btn btn-petrole">Enregistrer</button></div></form>' +
       '<div class="carte stack"><h3>Lien d\'accès du client</h3><p class="muted small">Pour des raisons de sécurité, le lien n\'est pas conservé en clair. Générez-en un nouveau si votre client l\'a perdu ; l\'ancien sera aussitôt désactivé.</p>' +
