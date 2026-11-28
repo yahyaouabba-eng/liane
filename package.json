@@ -1,0 +1,9 @@
+{
+  "name": "liane",
+  "private": true,
+  "description": "Liane : collecte de pièces comptables (PWA + Google Apps Script), V1 gratuite",
+  "scripts": {
+    "test": "node test/backend.test.js && node test/extract.test.js && node test/e2e.js",
+    "serve": "node test/server.js"
+  }
+}

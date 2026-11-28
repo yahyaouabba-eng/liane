@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Liane</title>
+  <meta name="description" content="Envoyez vos factures à votre comptable en une photo.">
+  <meta name="theme-color" content="#f5f2ec">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Liane">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="client" id="app">
+    <div class="envoye"><span class="spinner sombre"></span></div>
+  </main>
+
+  <nav class="nav-bas hidden" id="nav">
+    <button data-vue="accueil" class="actif">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+    <button class="photo" data-action="photo" aria-label="Photographier une facture">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <button data-vue="documents">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>Documents</button>
+  </nav>
+
+  <input type="file" id="in-photo" accept="image/*" capture="environment" class="hidden">
+  <input type="file" id="in-pdf" accept="application/pdf,.pdf" class="hidden">
+  <input type="file" id="in-galerie" accept="image/*" multiple class="hidden">
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/client.js"></script>
+</body>
+</html>
