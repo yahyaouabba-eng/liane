@@ -24,6 +24,11 @@ function createGas() {
         return { hasNext: () => i < list.length, next: () => folderObj(list[i++]) };
       },
       setTrashed: (v) => { folders[id].trashed = v; },
+      getFilesByName: (name) => {
+        const list = Object.keys(files).filter((k) => files[k].parent === id && files[k].name === name);
+        let i = 0;
+        return { hasNext: () => i < list.length, next: () => fileObj(list[i++]) };
+      },
       createFile: (blob) => { const f = nid('fi'); files[f] = { ...blob._d, parent: id }; return fileObj(f); },
     };
   }
@@ -32,6 +37,8 @@ function createGas() {
     return {
       getId: () => id,
       moveTo: (folder) => { files[id].parent = folder.getId(); },
+      getName: () => files[id].name,
+      setName: (n) => { files[id].name = n; },
       getBlob: () => ({ getBytes: () => Array.from(files[id].bytes).map((b) => (b > 127 ? b - 256 : b)) }),
     };
   }

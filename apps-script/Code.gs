@@ -11,7 +11,7 @@
  * accès : tout le monde).
  */
 
-var VERSION = 2;
+var VERSION = 3;
 var TZ = 'Europe/Paris';
 var MAX_FILE_BYTES = 15 * 1024 * 1024;
 var MAX_TEXT = 40000;
@@ -258,7 +258,57 @@ function adminPieceMaj_(req) {
   if (patch.texteLu) patch.texteLu = String(patch.texteLu).slice(0, MAX_TEXT);
   if (patch.statut === 'validee') patch.valideLe = new Date().toISOString();
   avecVerrou_(function () { maj_('Pieces', req.id, patch); });
-  return trouver_('Pieces', req.id);
+  var p = trouver_('Pieces', req.id);
+  if (patch.statut === 'validee') {
+    // Renommage « Facture <n°> - <fournisseur> » et rangement dans le mois de la facture.
+    try { p.classement = classerFichier_(p); } catch (e) { p.classementErreur = String(e.message || e); }
+  }
+  return p;
+}
+
+/**
+ * Range le fichier d'une pièce dans « Liane / <dossier> / <mois> » et le renomme d'après
+ * le numéro de facture saisi. Mois = date de la facture, sinon mois de dépôt.
+ */
+function classerFichier_(p) {
+  var d = trouver_('Dossiers', p.dossierId);
+  if (!d || !p.fichierId) return null;
+  var file = DriveApp.getFileById(p.fichierId);
+  var mois = /^\d{4}-\d{2}/.test(p.dateFacture) ? p.dateFacture.slice(0, 7) : p.periode;
+  var dest = sousDossier_(dossierDrive_(d), mois);
+  var actuel = String(file.getName());
+  var ext = (actuel.match(/\.[A-Za-z0-9]{2,5}$/) || [''])[0];
+  var base = nomPiece_(p) || actuel.slice(0, actuel.length - ext.length);
+  var nom = base + ext;
+  for (var i = 2; nomPris_(dest, nom, file.getId()); i++) nom = base + ' (' + i + ')' + ext;
+  if (nom !== actuel) file.setName(nom);
+  file.moveTo(dest);
+  if (nom !== p.nomFichier) avecVerrou_(function () { maj_('Pieces', p.id, { nomFichier: nom }); });
+  return { dossier: mois, nom: nom };
+}
+
+function nomPiece_(p) {
+  var n = String(p.numero || '').trim();
+  if (!n) return '';
+  var nom = /^facture/i.test(n) ? n : 'Facture ' + n;
+  if (p.fournisseur) nom += ' - ' + String(p.fournisseur).trim();
+  return nettoyerNom_(nom);
+}
+
+function nomPris_(folder, nom, idFichier) {
+  var it = folder.getFilesByName(nom);
+  while (it.hasNext()) if (it.next().getId() !== idFichier) return true;
+  return false;
+}
+
+/** À lancer une fois depuis l'éditeur : renomme et range les pièces déjà validées ou exportées. */
+function reclasserPieces() {
+  var n = 0, erreurs = 0;
+  lire_('Pieces').forEach(function (p) {
+    if (p.statut !== 'validee' && p.statut !== 'exportee') return;
+    try { var r = classerFichier_(p); if (r) { n++; Logger.log(r.dossier + ' / ' + r.nom); } } catch (e) { erreurs++; Logger.log('Erreur ' + p.id + ' : ' + e.message); }
+  });
+  Logger.log(n + ' pièce(s) rangée(s), ' + erreurs + ' erreur(s).');
 }
 
 function adminRegles_(req) {

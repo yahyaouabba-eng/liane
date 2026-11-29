@@ -53,4 +53,24 @@ assert.strictEqual(g.call({ action: 'admin.pieces', adminKey: admin, dossierId: 
 assert.strictEqual(g.call({ action: 'admin.pieces', adminKey: admin }).data.length, 1, 'other dossier pieces kept');
 assert.strictEqual(g.call({ action: 'client.moi', key: c2.cle }).ok, false);
 assert(Object.values(g.folders).some(f => f.name === 'OBA perso' && f.trashed));
+// Renommage + classement par mois de facture
+const c3 = g.call({ action: 'admin.dossier.creer', adminKey: admin, nom: 'Seven' }).data;
+const up1 = g.call({ action: 'client.envoyer', key: c3.cle, nomFichier: 'IMG_1.jpg', typeMime: 'image/jpeg', contenu: 'aGk=' }).data;
+const up2 = g.call({ action: 'client.envoyer', key: c3.cle, nomFichier: 'IMG_2.jpg', typeMime: 'image/jpeg', contenu: 'aGk=' }).data;
+const up3 = g.call({ action: 'client.envoyer', key: c3.cle, nomFichier: 'scan.pdf', typeMime: 'application/pdf', contenu: 'aGk=' }).data;
+const ocrSave = g.call({ action: 'admin.piece.maj', adminKey: admin, id: up1.id, piece: { numero: '98', lu: 'oui' } }).data;
+assert.strictEqual(ocrSave.classement, undefined, 'no rename on OCR save');
+const v1 = g.call({ action: 'admin.piece.maj', adminKey: admin, id: up1.id, piece: { statut: 'validee', numero: '98', fournisseur: 'Metro', dateFacture: '2026-10-14' } }).data;
+assert.deepStrictEqual(v1.classement, { dossier: '2026-10', nom: 'Facture 98 - Metro.jpg' });
+const v2 = g.call({ action: 'admin.piece.maj', adminKey: admin, id: up2.id, piece: { statut: 'validee', numero: '98', fournisseur: 'Metro', dateFacture: '2026-10-20' } }).data;
+assert.strictEqual(v2.classement.nom, 'Facture 98 - Metro (2).jpg');
+const v3 = g.call({ action: 'admin.piece.maj', adminKey: admin, id: up3.id, piece: { statut: 'validee', numero: 'Facture F/12', dateFacture: '' } }).data;
+assert.strictEqual(v3.classement.nom, 'Facture F_12.pdf'); assert(/^\d{4}-\d{2}$/.test(v3.classement.dossier));
+const f1 = Object.values(g.files).find(f => f.name === 'Facture 98 - Metro.jpg');
+assert.strictEqual(g.folders[f1.parent].name, '2026-10'); assert.strictEqual(g.folders[g.folders[f1.parent].parent].name, 'Seven');
+assert.strictEqual(g.call({ action: 'admin.piece', adminKey: admin, id: up1.id }).data.nomFichier, 'Facture 98 - Metro.jpg');
+g.ctx.reclasserPieces();
+assert(g.logs.some(l => /pièce\(s\) rangée\(s\), 0 erreur/.test(l)));
+assert(Object.values(g.files).some(f => f.name === 'Facture 98 - Metro.jpg'), 'rerun keeps names');
+assert(!Object.values(g.files).some(f => f.name === 'Facture 98 - Metro (3).jpg'), 'rerun no duplicates');
 console.log('backend OK');

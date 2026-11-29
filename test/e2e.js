@@ -66,6 +66,7 @@ const FACTURE = (fourn, num, ht, tva, ttc, taux) => `<html><body style="font-fam
   await A.screenshot({ path: OUT + '/a2-controle.png' });
   const url1 = A.url();
   await A.click('#valider');
+  await A.waitForSelector('text=Drive : 2026-11 / Facture FA-2026-1187 - Moulins Bernard.pdf');
   await A.waitForFunction((u) => location.href !== u, url1);
   await A.waitForSelector('#ocr-etat');
   // pièce suivante : photo → OCR local

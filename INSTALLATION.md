@@ -34,6 +34,11 @@ Tout se fait avec votre compte Google personnel. Aucune carte bancaire n'est dem
 
 Si Claude modifie `Code.gs` : recollez le nouveau contenu, enregistrez, puis **Déployer** → **Gérer les déploiements** → crayon → Version : **Nouvelle version** → **Déployer**. L'URL ne change pas.
 
+## Classement des factures dans Drive
+
+À la validation, Liane renomme le fichier « Facture <n°> - <fournisseur> » (le numéro que vous avez saisi) et le range dans `Liane / <dossier> / <mois de la facture>` (mois de dépôt si la date est vide). Si le nom existe déjà dans ce mois, Liane ajoute « (2) », « (3) »…
+Pour ranger les pièces validées avant cette fonction : dans Apps Script, choisissez la fonction `reclasserPieces` et cliquez **Exécuter** (une seule fois suffit, on peut la relancer sans risque).
+
 ## En cas de problème
 
 - **Clé administrateur perdue** : dans Apps Script, choisissez la fonction `nouvelleCleAdmin` et cliquez **Exécuter** ; la nouvelle clé s'affiche dans le journal.

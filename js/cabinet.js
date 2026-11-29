@@ -305,8 +305,10 @@
         } else if (!v.commentaire) {
           throw new Error('Écrivez un message au client pour expliquer ce qu\'il manque.');
         }
-        await api('admin.piece.maj', { id: id, piece: v });
-        L.toast(statut === 'validee' ? 'Pièce validée' : statut === 'rejetee' ? 'Pièce rejetée' : 'Demande envoyée au client');
+        var res = await api('admin.piece.maj', { id: id, piece: v });
+        if (statut === 'validee' && res.classementErreur) L.toast('Pièce validée, mais le fichier n\'a pas pu être renommé dans Drive : ' + res.classementErreur, true);
+        else if (statut === 'validee' && res.classement) L.toast('Pièce validée · Drive : ' + res.classement.dossier + ' / ' + res.classement.nom);
+        else L.toast(statut === 'validee' ? 'Pièce validée' : statut === 'rejetee' ? 'Pièce rejetée' : 'Demande envoyée au client');
         var suite = suivantes.filter(function (x) { return x !== id; });
         var next = suite[Math.min(pos < 0 ? 0 : pos, suite.length - 1)];
         location.hash = next && (file || 'recue') === p.statut ? '#/piece/' + next + '/' + (file || 'recue') : '#/controle/' + (file || 'recue');
