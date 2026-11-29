@@ -84,10 +84,10 @@ const FACTURE = (fourn, num, ht, tva, ttc, taux) => `<html><body style="font-fam
   await A.goto(base + 'cabinet.html#/export'); await A.waitForSelector('#x-go');
   await A.screenshot({ path: OUT + '/a4-export.png' });
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('#x-go')]);
-  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  const csv = fs.readFileSync(await dl.path(), 'latin1');
   console.log(csv);
-  assert(csv.includes('HA;14/11/2026;FA-2026-1187;601100;Moulins Bernard FA-2026-1187;391,28;'));
-  assert(csv.includes(';401000;Moulins Bernard FA-2026-1187;;412,80'));
+  assert(csv.startsWith('14/11/2026;FA-2026-1187;601100;Moulins Bernard FA-2026-1187;391,28;\r\n'), csv);
+  assert(csv.includes('14/11/2026;FA-2026-1187;401000;Moulins Bernard FA-2026-1187;;412,80\r\n'));
 
   // 6. Le client voit les statuts
   await C.reload(); await C.waitForSelector('text=Bonjour Karim');

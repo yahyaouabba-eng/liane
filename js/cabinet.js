@@ -533,10 +533,23 @@
     var date = (p.dateFacture || '').split('-').reverse().join('/');
     var lib = (p.libelle || [p.fournisseur, p.numero].filter(Boolean).join(' ')).replace(/[;\r\n"]/g, ' ');
     var piece = (p.numero || '').replace(/[;\r\n"]/g, ' ');
-    var j = p.journal || 'HA';
-    var out = [[j, date, piece, p.compteCharge, lib, fr(p.ht), '']];
-    if (Number(p.tva)) out.push([j, date, piece, p.compteTva, lib, fr(p.tva), '']);
-    out.push([j, date, piece, p.compteTiers, lib, '', fr(p.ttc)]);
+    // Format du logiciel du cabinet : Date;Pièce;Compte;Libellé;Débit;Crédit (sans en-tête)
+    var out = [[date, piece, p.compteCharge, lib, fr(p.ht), '']];
+    if (Number(p.tva)) out.push([date, piece, p.compteTva, lib, fr(p.tva), '']);
+    out.push([date, piece, p.compteTiers, lib, '', fr(p.ttc)]);
+    return out;
+  }
+
+  /** Encode un texte en Windows-1252 (accents compris), comme les exports des logiciels comptables. */
+  function windows1252(txt) {
+    var extra = { 0x20ac: 0x80, 0x201a: 0x82, 0x192: 0x83, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x2c6: 0x88, 0x2030: 0x89,
+      0x160: 0x8a, 0x2039: 0x8b, 0x152: 0x8c, 0x17d: 0x8e, 0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95,
+      0x2013: 0x96, 0x2014: 0x97, 0x2dc: 0x98, 0x2122: 0x99, 0x161: 0x9a, 0x203a: 0x9b, 0x153: 0x9c, 0x17e: 0x9e, 0x178: 0x9f };
+    var out = new Uint8Array(txt.length);
+    for (var i = 0; i < txt.length; i++) {
+      var c = txt.charCodeAt(i);
+      out[i] = c < 0x80 || (c >= 0xa0 && c <= 0xff) ? c : (extra[c] || 0x3f);
+    }
     return out;
   }
 
@@ -561,7 +574,7 @@
       '<label class="champ"><span>Dossier</span><select class="input" id="x-dossier">' + S.dossiers.map(function (d) { return '<option value="' + E(d.id) + '"' + (d.id === dossierId ? ' selected' : '') + '>' + E(d.nom) + '</option>'; }).join('') + '</select></label>' +
       '<label class="champ"><span>Période (date de facture)</span><select class="input" id="x-periode"><option value="">Toutes</option>' + Object.keys(periodes).sort().reverse().map(function (m) { return '<option value="' + m + '"' + (m === periode ? ' selected' : '') + '>' + nomMois(m) + '</option>'; }).join('') + '</select></label>' +
       '<label class="row small"><input type="checkbox" id="x-tout"' + (inclure ? ' checked' : '') + '> Inclure les pièces déjà exportées</label>' +
-      '<div class="muted small">Format : <span class="mono">Journal;Date;Pièce;Compte;Libellé;Débit;Crédit</span>, séparateur point-virgule, virgule décimale, UTF-8. Lisible par Excel et importable dans la plupart des logiciels comptables.</div>' +
+      '<div class="muted small">Format : <span class="mono">Date;Pièce;Compte;Libellé;Débit;Crédit</span>, sans ligne d\'en-tête, séparateur point-virgule, sans délimiteur, date JJ/MM/AAAA, virgule décimale, encodage Windows-1252.</div>' +
       '</div>' +
       '<div class="stack"><div class="carte" style="padding:0;overflow:hidden"><div class="row" style="justify-content:space-between;padding:16px 18px"><h3 id="x-titre"></h3><span id="x-total" class="equilibre"></span></div>' +
       '<table class="tab"><thead><tr><th><input type="checkbox" id="x-tous" checked></th><th>Pièce</th><th>Fournisseur</th><th>Date</th><th>Compte</th><th class="right">TTC</th><th>Statut</th></tr></thead><tbody>' +
@@ -588,7 +601,7 @@
       return pieces.filter(function (p) { return ids.indexOf(p.id) >= 0; });
     }
     function csv(sel) {
-      var lignes = [['Journal', 'Date', 'Pièce', 'Compte', 'Libellé', 'Débit', 'Crédit']];
+      var lignes = [];
       sel.forEach(function (p) { lignes = lignes.concat(lignesEcriture(p)); });
       return lignes.map(function (l) { return l.join(';'); }).join('\r\n') + '\r\n';
     }
@@ -601,7 +614,7 @@
       $('x-total').className = ok ? 'equilibre' : 'desequilibre';
       $('x-total').textContent = sel.length ? (ok ? 'Total débit = total crédit · ' + L.euros(cred) : 'Déséquilibre : ' + L.euros(deb) + ' / ' + L.euros(cred)) : '';
       var txt = csv(sel).split('\r\n');
-      $('x-apercu').textContent = 'Aperçu · ' + (txt.length - 2) + ' lignes\n\n' + txt.slice(0, 13).join('\n') + (txt.length > 14 ? '\n…' : '');
+      $('x-apercu').textContent = 'Aperçu · ' + (txt.length - 1) + ' lignes\n\n' + txt.slice(0, 13).join('\n') + (txt.length > 14 ? '\n…' : '');
       $('x-go').disabled = !sel.length;
     }
     document.querySelectorAll('.x-sel').forEach(function (c) { c.onchange = maj; });
@@ -613,7 +626,7 @@
         var total = sel.reduce(function (n, p) { return n + Number(p.ttc || 0); }, 0).toFixed(2);
         var r = await api('admin.export.marquer', { dossierId: dossierId, ids: sel.map(function (p) { return p.id; }), total: total });
         var nom = 'liane_' + dossier(dossierId).nom.replace(/[^\w-]+/g, '_') + '_' + (periode || 'toutes') + '_' + r.lot + '.csv';
-        var blob = new Blob(['﻿' + csv(sel)], { type: 'text/csv;charset=utf-8' });
+        var blob = new Blob([windows1252(csv(sel))], { type: 'text/csv;charset=windows-1252' });
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove();
         L.toast('Export ' + r.lot + ' téléchargé');
